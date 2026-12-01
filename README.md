@@ -1,5 +1,7 @@
 # PayFlow
 
+[![CI](https://github.com/PulockDas/payflow/actions/workflows/ci.yml/badge.svg)](https://github.com/PulockDas/payflow/actions/workflows/ci.yml)
+
 A small order-and-checkout backend that takes card payments with **Stripe Checkout**
 (test mode), built with **Java 21** and **Spring Boot**.
 
