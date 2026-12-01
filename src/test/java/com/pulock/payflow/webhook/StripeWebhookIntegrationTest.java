@@ -67,15 +67,17 @@ class StripeWebhookIntegrationTest {
         assertThat(processedStripeEventRepository.existsById(eventId)).isFalse();
     }
 
-    @Test 
+    @Test
     void completedAndPaidSessionMarksOrderPaid() throws Exception {
         Order order = createPendingOrder();
         String eventId = newId("evt_");
-        String payload = checkoutSessionEvent(eventId, "checkout.session.completed", order.getStripeCheckoutSessionId(), "paid", ORDER_AMOUNT_CENTS, newId("pi_"));
+        String paymentIntentId = newId("pi_");
+        String payload = checkoutSessionEvent(eventId, "checkout.session.completed", order.getStripeCheckoutSessionId(), "paid", ORDER_AMOUNT_CENTS, paymentIntentId);
         
         postWebhook(payload, StripeTestSigner.signatureHeader(payload, StripeTestSigner.TEST_WEBHOOK_SECRET)).andExpect(status().isOk());
 
         assertThat(reload(order).getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(reload(order).getStripePaymentIntentId()).isEqualTo(paymentIntentId);
         assertThat(processedStripeEventRepository.existsById(eventId)).isTrue();
     }
 
