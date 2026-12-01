@@ -20,7 +20,12 @@ one plain HTML page as the shop. Build tool: Maven.
 - M8 GitHub polish + resume
 
 ## Current status
-- M0-M7 done, on GitHub (PulockDas/payflow, public). Next: M8.
+- M0-M7 done, on GitHub (PulockDas/payflow, public). M8 in progress.
+- M8 done: 1 webhook test 2 asserts PaymentIntent; 2 GitHub Actions CI (`.github/workflows/ci.yml`,
+  `./mvnw -B test`, green; `mvnw` made executable in git); 3 CI badge in README; 4 MIT LICENSE.
+  Remaining: 5 screenshots/GIF in `docs/images/` (user captures: shop, Stripe checkout, success PAID)
+  -> README; 6 repo description/topics/pin; 7 README final pass (status -> complete);
+  8 resume bullets + interview Q&A (user pastes job description); then quiz + M8 note.
 - Tests (M7): `.\mvnw.cmd test` (needs Docker Desktop), 22 tests. `src/test/resources/application-test.yml`
   (fake secrets, `@ActiveProfiles("test")`); `TestcontainersConfiguration` (`@ServiceConnection`
   postgres:16 bean, `@Import` it; same annotations -> cached context shared); `model/OrderTest` (unit);
