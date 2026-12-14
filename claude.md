@@ -104,3 +104,15 @@ one plain HTML page as the shop. Build tool: Maven.
 ## Notes
 After each milestone I write `docs/notes/M<n>-<name>.md` myself. Don't write
 those notes for me; you may review them if I ask.
+
+## AWS milestone rules (tutor mode)
+- Before each step: explain what the AWS service/concept is and why we need it, in a few lines.
+- I run the commands/clicks myself. You may write the commands, but do not run anything that
+  creates, changes or deletes AWS resources. Read-only commands (describe/list/get) are fine.
+- One step at a time. After each step, ask me 2 to 3 short questions to check I understood.
+- Never put secrets in the repo: no AWS keys, DB passwords, Stripe keys. Use env vars or a
+  git-ignored .env. Check .gitignore before every commit.
+- Warn me about anything that can cost money, and remind me how to turn it off.
+- After each step, append a short entry to docs/aws-notes.md (what, why, what broke, how I fixed it).
+- If the current AWS console or docs differ from what you remember, say so and tell me to check
+  the official AWS docs.

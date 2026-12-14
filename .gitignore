@@ -30,3 +30,6 @@ target/
 # --- OS files ---
 Thumbs.db
 .DS_Store
+
+# SSH / cloud private keys: never commit
+*.pem
