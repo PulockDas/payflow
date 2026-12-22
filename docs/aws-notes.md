@@ -134,3 +134,71 @@ works with `aws login`. (`aws configure sso` is only for Identity Center.)
 - Check `.env` without showing secrets: `grep -E '^[A-Z_]+=' .env | cut -d= -f1`.
 
 **What broke** — nothing.
+
+## A2.4 — PayFlow running on EC2, first real payment
+**What**
+- After Stop/Start: new public IP -> updated `APP_BASE_URL` in the server `.env` and the Stripe
+  destination URL (Workbench -> Webhooks -> `payflow-ec2` -> edit Endpoint URL; the signing
+  secret stays the same).
+- `cd ~/payflow && docker compose --profile full up -d --build` (first build: several minutes).
+- `docker compose --profile full ps` -> db healthy, app up; `docker compose logs -f app` ->
+  "Started PayflowApplication".
+- Browser: `http://<public-ip>:8080` -> bought a product with `4242 4242 4242 4242` ->
+  success page went PENDING -> **PAID**.
+
+**Why it works**
+- Same Compose file as on my laptop; the server builds the image from the cloned code.
+- Browser -> EC2:8080 (security group) -> Stripe Checkout -> redirect to `APP_BASE_URL` ->
+  Stripe calls the destination URL -> signature checked with the server's `whsec_` -> PAID.
+- No `stripe listen` here: Stripe reaches the server directly over the internet.
+
+**Good to know**
+- SSH (server login, `.pem` key, never expires) and the AWS CLI (account login, `aws login`,
+  expires after hours) are separate logins.
+- If an order stays PENDING: Stripe destination -> Event deliveries (200 or failed), and
+  `docker compose logs app | grep -E "Received Stripe event|marked PAID"`.
+- Stop the app: `docker compose --profile full down` (data kept in the volume).
+  Stop paying: stop the instance (Skip OS shutdown unticked).
+
+**What broke** — nothing.
+
+## A4.1 — Push the image to ECR (IN PROGRESS)
+**Goal:** build the image once on my laptop, store it in ECR (AWS's private Docker registry),
+and later let the server PULL it instead of building it (A4.2).
+
+**Done so far**
+- Created the ECR repository `payflow` (scan on push on):
+  `aws ecr create-repository --repository-name payflow --image-scanning-configuration scanOnPush=true --profile payflow --region us-east-1`
+- Registry address: `<acct>.dkr.ecr.us-east-1.amazonaws.com/payflow` (`<acct>` = my account id,
+  read with `aws sts get-caller-identity --query Account --output text`).
+
+**Next time, continue here** (Docker Desktop running!)
+```powershell
+aws login --profile payflow
+$acct = aws sts get-caller-identity --profile payflow --query Account --output text
+$registry = "$acct.dkr.ecr.us-east-1.amazonaws.com"; $repo = "$registry/payflow"
+aws ecr get-login-password --profile payflow --region us-east-1 | docker login --username AWS --password-stdin $registry
+.\mvnw.cmd test
+docker build -t payflow:local .
+$tag = git rev-parse --short HEAD
+docker tag payflow:local "${repo}:$tag"; docker push "${repo}:$tag"
+```
+
+**What broke**
+1. `docker login` -> `error saving credentials ... The stub received bad data.`
+   The ECR token is too long for the Windows Credential Manager, where Docker Desktop stores
+   logins (`"credsStore": "desktop"` in `%USERPROFILE%\.docker\config.json`).
+2. After deleting the `credsStore` line: same error. With `"auths": {}` empty, Docker falls back
+   to the Windows store automatically.
+3. `.\mvnw.cmd test` -> 14 errors, "Could not find a valid Docker environment":
+   Docker Desktop wasn't running.
+
+**How I fixed it (so far)**
+- Removed `"credsStore": "desktop"` and added the registry to `auths` in `config.json`:
+  `"auths": { "<acct>.dkr.ecr.us-east-1.amazonaws.com": {} }` (not verified yet).
+  Trade-off: the token is stored in config.json unencrypted, but it expires after 12 h and the
+  file is outside the repo. Plan B: AWS's ECR credential helper.
+- Start Docker Desktop before tests, `docker login`, build and push.
+
+**Cost:** ECR storage ~$0.10/GB-month (image is a few hundred MB). Push into AWS and pull to EC2
+in the same region are free. Turn off: delete the image/repository (A7).
