@@ -202,3 +202,37 @@ docker tag payflow:local "${repo}:$tag"; docker push "${repo}:$tag"
 
 **Cost:** ECR storage ~$0.10/GB-month (image is a few hundred MB). Push into AWS and pull to EC2
 in the same region are free. Turn off: delete the image/repository (A7).
+
+## A4.2 — Server pulls the image from ECR with an IAM role (IN PROGRESS)
+**Goal:** EC2 pulls the image from ECR and runs it without building, with no AWS keys on the server.
+
+### Step 1: create the role (done)
+**What**
+- IAM console -> Roles -> Create role: AWS service / EC2, policy
+  `AmazonEC2ContainerRegistryPullOnly`, name `payflow-ec2-role`.
+- Checked (read-only): `aws iam get-role`, `aws iam list-attached-role-policies`,
+  `aws iam list-instance-profiles-for-role` (all with `--role-name payflow-ec2-role --profile payflow`).
+
+**Why**
+- Trust policy = WHO may assume the role (`ec2.amazonaws.com`). Permissions policy = WHAT the
+  role may do (only pull from ECR).
+- Role instead of access keys: temporary credentials, renewed by AWS, nothing to paste or store.
+- PullOnly = least privilege: a hacked server can't push a bad image.
+- Instance profile = the wrapper EC2 needs to hold a role (the console creates it, same name).
+
+**What broke** — nothing. **Cost:** IAM is free.
+
+### Step 2: attach the role to the server (done)
+**What** (PowerShell; every command also has `--profile payflow --region us-east-1`)
+- `$id = aws ec2 describe-instances --filters "Name=tag:Name,Values=payflow-server" --query "Reservations[].Instances[].InstanceId" --output text`
+- `aws ec2 associate-iam-instance-profile --instance-id $id --iam-instance-profile Name=payflow-ec2-role`
+- Checked with `describe-instances`: `running`, and the ARN ends in `instance-profile/payflow-ec2-role`.
+- Console alternative: EC2 -> Instances -> Actions -> Security -> Modify IAM role.
+
+**Why**
+- A role that trusts EC2 does nothing until it's attached; each instance needs it attached.
+- The server gets temporary credentials from the instance metadata service (`169.254.169.254`,
+  reachable only from inside the instance). AWS renews them automatically.
+
+**What broke** — nothing, but the server was already running (and costing money) before I
+"started" it. Check the state after each session; stop with `aws ec2 stop-instances --instance-ids $id`.

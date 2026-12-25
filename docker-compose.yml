@@ -24,6 +24,7 @@ services:
   app:
     profiles: ["full"]
     build: .
+    image: ${PAYFLOW_IMAGE:-payflow:local}   # server: set PAYFLOW_IMAGE to the ECR image; unset = local build
     container_name: payflow-app
     env_file: .env          # secrets passed at runtime, never baked into the image
     environment:
