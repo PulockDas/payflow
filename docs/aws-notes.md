@@ -203,7 +203,7 @@ docker tag payflow:local "${repo}:$tag"; docker push "${repo}:$tag"
 **Cost:** ECR storage ~$0.10/GB-month (image is a few hundred MB). Push into AWS and pull to EC2
 in the same region are free. Turn off: delete the image/repository (A7).
 
-## A4.2 — Server pulls the image from ECR with an IAM role (IN PROGRESS)
+## A4.2 — Server pulls the image from ECR with an IAM role (DONE)
 **Goal:** EC2 pulls the image from ECR and runs it without building, with no AWS keys on the server.
 
 ### Step 1: create the role (done)
@@ -236,3 +236,52 @@ in the same region are free. Turn off: delete the image/repository (A7).
 
 **What broke** — nothing, but the server was already running (and costing money) before I
 "started" it. Check the state after each session; stop with `aws ec2 stop-instances --instance-ids $id`.
+
+### Step 3: the server proves its identity (done)
+**What** (on the server)
+- `sudo snap install aws-cli --classic` (Ubuntu 24.04's `apt` doesn't offer the AWS CLI).
+- `aws sts get-caller-identity --region us-east-1` -> `assumed-role/payflow-ec2-role/i-...`,
+  without `aws login` or keys.
+- `aws s3 ls` -> `AccessDenied`, as expected.
+
+**Why**
+- `assumed-role/...` = the instance assumed the role; on my laptop I log in as `user/<name>`.
+- `AccessDenied` proves least privilege: this role can't touch the rest of my AWS account.
+  It does NOT protect what's on the server itself (`.env`, database).
+
+**What broke** — nothing.
+
+### Step 4: Compose can run the ECR image (done)
+**What** — added to `app`: `image: ${PAYFLOW_IMAGE:-payflow:local}` (kept `build: .`).
+
+**Why** — the server sets `PAYFLOW_IMAGE` in `.env` and pulls; on my laptop it's unset, so
+Compose builds `payflow:local` as before.
+
+**What broke** — nothing. Checked with `docker compose --profile full config --images`.
+
+### Step 5: pull and run on the server (done)
+**What**
+- Started the instance -> new public IP -> updated `APP_BASE_URL` and the Stripe destination URL.
+- On the server: `git pull`, added `PAYFLOW_IMAGE=<acct>.dkr.ecr.us-east-1.amazonaws.com/payflow:3b286bc`
+  to `.env`, then:
+```bash
+registry="$(aws sts get-caller-identity --query Account --output text --region us-east-1).dkr.ecr.us-east-1.amazonaws.com"
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$registry"
+docker compose --profile full pull app
+docker compose --profile full up -d --no-build
+docker compose --profile full ps      # IMAGE column = the ECR address
+```
+- Test payment -> **PAID**.
+- Proof from AWS (read-only): `aws cloudtrail lookup-events --lookup-attributes
+  AttributeKey=EventName,AttributeValue=BatchGetImage` shows the pull was made by the
+  instance id (the role), not by my IAM user.
+
+**Why**
+- No new push needed: the app code hadn't changed since image `3b286bc`.
+- `--no-build`: the server only runs images, it never compiles.
+- Deploy or roll back = change the tag in `PAYFLOW_IMAGE`, then `pull` + `up -d --no-build`.
+- The Docker login lasts 12 h: run the login line again before a later pull.
+
+**What broke** — `ssh ubuntu@$32.200...` -> "Could not resolve hostname".
+
+**How I fixed it** — PowerShell read `$32` as an (empty) variable. Use `ubuntu@$ip`, or the IP without `$`.
