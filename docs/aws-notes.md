@@ -162,7 +162,7 @@ works with `aws login`. (`aws configure sso` is only for Identity Center.)
 
 **What broke** — nothing.
 
-## A4.1 — Push the image to ECR (IN PROGRESS)
+## A4.1 — Push the image to ECR (DONE: `docker push` succeeded)
 **Goal:** build the image once on my laptop, store it in ECR (AWS's private Docker registry),
 and later let the server PULL it instead of building it (A4.2).
 
@@ -172,7 +172,7 @@ and later let the server PULL it instead of building it (A4.2).
 - Registry address: `<acct>.dkr.ecr.us-east-1.amazonaws.com/payflow` (`<acct>` = my account id,
   read with `aws sts get-caller-identity --query Account --output text`).
 
-**Next time, continue here** (Docker Desktop running!)
+**Push a new version later** (Docker Desktop running!)
 ```powershell
 aws login --profile payflow
 $acct = aws sts get-caller-identity --profile payflow --query Account --output text
@@ -193,9 +193,9 @@ docker tag payflow:local "${repo}:$tag"; docker push "${repo}:$tag"
 3. `.\mvnw.cmd test` -> 14 errors, "Could not find a valid Docker environment":
    Docker Desktop wasn't running.
 
-**How I fixed it (so far)**
+**How I fixed it**
 - Removed `"credsStore": "desktop"` and added the registry to `auths` in `config.json`:
-  `"auths": { "<acct>.dkr.ecr.us-east-1.amazonaws.com": {} }` (not verified yet).
+  `"auths": { "<acct>.dkr.ecr.us-east-1.amazonaws.com": {} }` -> `Login Succeeded`, push worked.
   Trade-off: the token is stored in config.json unencrypted, but it expires after 12 h and the
   file is outside the repo. Plan B: AWS's ECR credential helper.
 - Start Docker Desktop before tests, `docker login`, build and push.
